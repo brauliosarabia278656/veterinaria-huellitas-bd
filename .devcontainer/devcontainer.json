@@ -1,8 +1,5 @@
 {
   "name": "MySQL Veterinaria Huellitas",
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
-  "features": {
-    "ghcr.io/devcontainers-contrib/features/mysql-homebrew:1": {}
-  },
   "postCreateCommand": "sudo apt-get update && sudo apt-get install -y mysql-server"
 }
