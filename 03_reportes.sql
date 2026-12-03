@@ -111,3 +111,106 @@ GROUP BY
     v.nombre_completo
 HAVING COUNT(c.id_consulta) > 5
 ORDER BY numero_consultas DESC, total_facturado DESC;
+
+
+-- =========================================
+-- R5. Clasificacion de mascotas por rango de peso
+-- Uso de CASE
+-- =========================================
+SELECT
+    m.id_mascota,
+    m.nombre AS mascota,
+    m.especie,
+    COALESCE(r.nombre, 'Mestizo / Sin raza') AS raza,
+    m.peso_kg,
+    CASE
+        WHEN m.peso_kg < 10 THEN 'Pequeno (< 10 kg)'
+        WHEN m.peso_kg BETWEEN 10 AND 25 THEN 'Mediano (10 - 25 kg)'
+        ELSE 'Grande (> 25 kg)'
+    END AS categoria_peso
+FROM mascotas m
+LEFT JOIN razas r
+    ON m.id_raza = r.id_raza
+ORDER BY m.peso_kg DESC;
+
+
+-- =========================================
+-- R6. Total de consultas por veterinario (incluyendo 0)
+-- LEFT JOIN y conteo con 0
+-- =========================================
+SELECT
+    v.id_veterinario,
+    v.nombre_completo AS veterinario,
+    v.especialidad,
+    COUNT(c.id_consulta) AS total_consultas_mes_actual
+FROM veterinarios v
+LEFT JOIN consultas c
+    ON v.id_veterinario = c.id_veterinario
+    AND MONTH(c.fecha_hora) = MONTH(CURDATE())
+    AND YEAR(c.fecha_hora) = YEAR(CURDATE())
+GROUP BY
+    v.id_veterinario,
+    v.nombre_completo,
+    v.especialidad
+ORDER BY total_consultas_mes_actual DESC, v.nombre_completo;
+
+
+-- =========================================
+-- R7. Mascotas sin vacuna aplicada en los ultimos 12 meses
+-- Uso de NOT EXISTS
+-- =========================================
+SELECT
+    m.id_mascota,
+    m.nombre AS mascota,
+    m.especie,
+    CONCAT(d.nombre, ' ', d.apellidos) AS dueno,
+    d.telefono
+FROM mascotas m
+INNER JOIN duenos d
+    ON m.id_dueno = d.id_dueno
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM consultas c
+    INNER JOIN detalle_consulta_servicios dcs
+        ON c.id_consulta = dcs.id_consulta
+    INNER JOIN servicios s
+        ON dcs.id_servicio = s.id_servicio
+    WHERE c.id_mascota = m.id_mascota
+      AND s.nombre = 'Vacunacion'
+      AND c.fecha_hora >= CURDATE() - INTERVAL 12 MONTH
+)
+ORDER BY m.nombre;
+
+
+-- =========================================
+-- R8. Ingresos por categoria de servicio y porcentaje anual
+-- Subconsulta para porcentaje sobre el total
+-- =========================================
+SELECT
+    cs.id_categoria,
+    cs.nombre AS categoria,
+    COUNT(dcs.id_consulta) AS veces_aplicado,
+    COALESCE(SUM(dcs.cantidad * dcs.precio_cobrado), 0) AS ingreso_categoria,
+    ROUND(
+        (COALESCE(SUM(dcs.cantidad * dcs.precio_cobrado), 0) /
+        (
+            SELECT SUM(dcs2.cantidad * dcs2.precio_cobrado)
+            FROM detalle_consulta_servicios dcs2
+            INNER JOIN consultas c2
+                ON dcs2.id_consulta = c2.id_consulta
+            WHERE c2.fecha_hora >= CURDATE() - INTERVAL 12 MONTH
+        )) * 100,
+        2
+    ) AS porcentaje_anual
+FROM categorias_servicio cs
+LEFT JOIN servicios s
+    ON cs.id_categoria = s.id_categoria
+LEFT JOIN detalle_consulta_servicios dcs
+    ON s.id_servicio = dcs.id_servicio
+LEFT JOIN consultas c
+    ON dcs.id_consulta = c.id_consulta
+    AND c.fecha_hora >= CURDATE() - INTERVAL 12 MONTH
+GROUP BY
+    cs.id_categoria,
+    cs.nombre
+ORDER BY ingreso_categoria DESC;
